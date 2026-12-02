@@ -1,0 +1,56 @@
+# Розгортання на власному сервері (VPS) з автоматичним HTTPS — docs/deployment.md, розділ «Варіант Б».
+#   1. DNS-запис типу A вашого домену вказує на IP сервера, порти 80 і 443 відкриті
+#   2. cp .env.example .env і задайте POSTGRES_PASSWORD, JWT_SECRET (openssl rand -hex 32) та DOMAIN
+#   3. docker compose -f docker-compose.prod.yml up -d --build
+name: workout-tracker-prod   # окремий проєкт і томи, щоб не змішувати з базою розробки
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD у файлі .env}
+      POSTGRES_DB: ${POSTGRES_DB:-workout}
+    volumes:
+      - pgdata:/var/lib/postgresql/data   # база не публікується назовні: доступна лише застосунку
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-app} -d ${POSTGRES_DB:-workout}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  app:
+    build: .
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?задайте JWT_SECRET у файлі .env}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-workout}
+      PORT: "3000"
+      FORCE_HTTPS: "true"
+      TRUST_PROXY: "1"                     # перед застосунком рівно один проксі — Caddy
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      DOMAIN: ${DOMAIN:?задайте DOMAIN у файлі .env, наприклад workout.example.com}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"                      # HTTP/3
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data                   # сертифікати: зберігаються між перезапусками
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

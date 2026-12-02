@@ -13,6 +13,8 @@ export default defineConfig({
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     locale: 'uk-UA',
+    // Перевірка робочої конфігурації в CI: Caddy з сертифікатом власного локального центру сертифікації
+    ignoreHTTPSErrors: process.env.IGNORE_HTTPS_ERRORS === 'true',
   },
   projects: [
     { name: 'chromium', grepInvert: /@mobile/, use: { ...devices['Desktop Chrome'] } },

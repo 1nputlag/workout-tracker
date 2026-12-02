@@ -1,0 +1,19 @@
+# Опис сервісу для хмарної платформи Render (Blueprint). Розгортання: dashboard.render.com → New → Blueprint →
+# репозиторій workout-tracker. Покрокова інструкція — docs/deployment.md, розділ «Варіант А».
+services:
+  - type: web
+    name: workout-tracker-parandii     # адреса: https://workout-tracker-parandii.onrender.com
+    runtime: docker                    # збирається кореневий Dockerfile (API + клієнт в одному образі)
+    plan: free
+    region: frankfurt                  # найближчий до України регіон; база Neon — теж у Франкфурті
+    branch: develop
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health       # нова версія отримує трафік лише після успішної перевірки
+    autoDeployTrigger: checksPass      # розгортається після кожного push, але тільки якщо CI пройшов
+    envVars:
+      - key: DATABASE_URL              # рядок підключення до PostgreSQL (Neon), вводиться під час створення
+        sync: false
+      - key: JWT_SECRET                # Render сам генерує випадковий 256-бітний ключ
+        generateValue: true
+      - key: FORCE_HTTPS               # HTTP → HTTPS і заголовок HSTS (NFR-02); сертифікат TLS видає Render
+        value: "true"
