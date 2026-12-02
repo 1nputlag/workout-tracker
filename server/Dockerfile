@@ -21,4 +21,4 @@ COPY --from=build /app/dist ./dist
 USER node
 EXPOSE 3000
 # Перед стартом застосовуються міграції; довідники (групи мʼязів, вправи) заповнює сам сервер
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/index.js"]
+CMD ["sh", "-c", "npx prisma migrate deploy && exec node dist/index.js"]

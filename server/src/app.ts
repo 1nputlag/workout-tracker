@@ -7,8 +7,21 @@ import { authMiddleware, authRoutes, profileRoutes } from './routes/auth.js';
 import { exerciseRoutes, muscleGroupRoutes } from './routes/exercises.js';
 import { programRoutes } from './routes/programs.js';
 import { statsRoutes, workoutRoutes } from './routes/workouts.js';
+import { clientApp, httpsRedirect, requestLog, securityHeaders } from './web.js';
 
-export type AppOptions = { repo: Repo; jwtSecret: string; bcryptCost?: number };
+export type AppOptions = {
+  repo: Repo;
+  jwtSecret: string;
+  bcryptCost?: number;
+  /** Каталог зібраного клієнта (client/dist): якщо задано, сервер роздає і його, і API з одного домену */
+  staticDir?: string;
+  /** Перенаправляти HTTP на HTTPS (у розгорнутому середовищі за балансувальником) */
+  forceHttps?: boolean;
+  /** Скільки проксі-серверів перед застосунком (Render, Caddy) — щоб довіряти X-Forwarded-Proto/For */
+  trustProxy?: number;
+  /** Журнал запитів до API у стандартний вивід */
+  logRequests?: boolean;
+};
 
 // Коди помилок Prisma, що виникають через одночасні запити (запис уже видалено, дубль, порушення зв'язку)
 const PRISMA_STATUS: Record<string, [number, string]> = {
@@ -17,9 +30,13 @@ const PRISMA_STATUS: Record<string, [number, string]> = {
   P2003: [409, 'conflict'],
 };
 
-export function createApp({ repo, jwtSecret, bcryptCost = 10 }: AppOptions) {
+export function createApp({ repo, jwtSecret, bcryptCost = 10, staticDir, forceHttps = false, trustProxy = forceHttps ? 1 : 0, logRequests = false }: AppOptions) {
   const app = express();
   app.disable('x-powered-by');
+  if (trustProxy) app.set('trust proxy', trustProxy);
+  app.use(securityHeaders());
+  if (forceHttps) app.use(httpsRedirect());
+  if (logRequests) app.use(requestLog());
   app.use(express.json({ limit: '100kb' }));
 
   // Перевірка працездатності для Docker Compose та CI
@@ -36,6 +53,11 @@ export function createApp({ repo, jwtSecret, bcryptCost = 10 }: AppOptions) {
   app.use('/api/stats', auth, statsRoutes(deps));
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'not_found' }));
+
+  if (staticDir) {
+    app.use(clientApp(staticDir));
+    app.use((_req, res) => res.status(404).type('text/plain').send('Not found'));
+  }
 
   // --- Єдиний обробник помилок
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
