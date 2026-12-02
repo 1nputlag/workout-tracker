@@ -1,0 +1,14 @@
+# Контекст кореневого Dockerfile: потрібні лише client/ і server/
+**/node_modules
+**/dist
+**/coverage
+**/.env
+.env*
+!.env.example
+.git
+.github
+server/src/generated
+e2e
+perf
+docs
+scripts
